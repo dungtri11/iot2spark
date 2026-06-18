@@ -1,0 +1,185 @@
+name: iot-spark
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. MQTT broker (Mosquitto) - entry point for IoT devices
+  # ---------------------------------------------------------------------------
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: mosquitto
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/#' -C 1 -i healthcheck -W 3 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [iot]
+
+  # ---------------------------------------------------------------------------
+  # 2. Kafka (KRaft mode, single node - no Zookeeper)
+  # ---------------------------------------------------------------------------
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka
+    ports:
+      - "9092:9092"   # external listener for host tools
+      - "29092:29092" # internal listener for containers
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_LISTENERS: "INTERNAL://kafka:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://kafka:9093"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka:29092,EXTERNAL://localhost:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      CLUSTER_ID: "iot-spark-cluster-0001"
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks: [iot]
+
+  # ---------------------------------------------------------------------------
+  # 3. Cassandra - cleaned/aggregated storage
+  # ---------------------------------------------------------------------------
+  cassandra:
+    image: cassandra:4.1
+    container_name: cassandra
+    ports:
+      - "9042:9042"
+    environment:
+      CASSANDRA_CLUSTER_NAME: "iot-cluster"
+      CASSANDRA_DC: "datacenter1"
+      CASSANDRA_ENDPOINT_SNITCH: "GossipingPropertyFileSnitch"
+      MAX_HEAP_SIZE: "512M"
+      HEAP_NEWSIZE: "128M"
+    volumes:
+      - cassandra_data:/var/lib/cassandra
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'describe keyspaces' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks: [iot]
+
+  # ---------------------------------------------------------------------------
+  # 4. Cassandra schema initializer (runs once, then exits)
+  # ---------------------------------------------------------------------------
+  cassandra-init:
+    image: cassandra:4.1
+    container_name: cassandra-init
+    depends_on:
+      cassandra:
+        condition: service_healthy
+    volumes:
+      - ./cassandra/schema.cql:/schema.cql:ro
+    command: ["cqlsh", "cassandra", "-f", "/schema.cql"]
+    restart: on-failure
+    networks: [iot]
+
+  # ---------------------------------------------------------------------------
+  # 5. MQTT -> Kafka bridge
+  # ---------------------------------------------------------------------------
+  bridge:
+    build: ./bridge
+    container_name: mqtt-kafka-bridge
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      MQTT_TOPIC: "iot/+/readings"
+      KAFKA_BOOTSTRAP: "kafka:29092"
+      KAFKA_TOPIC: "iot.readings"
+    restart: unless-stopped
+    networks: [iot]
+
+  # ---------------------------------------------------------------------------
+  # 6. Spark Structured Streaming processor
+  # ---------------------------------------------------------------------------
+  spark:
+    build: ./spark
+    container_name: spark-processor
+    depends_on:
+      kafka:
+        condition: service_healthy
+      cassandra-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:29092"
+      KAFKA_TOPIC: "iot.readings"
+      CASSANDRA_HOST: "cassandra"
+      CASSANDRA_PORT: "9042"
+      CASSANDRA_KEYSPACE: "iot"
+      TEMP_ALERT_THRESHOLD: "35.0"
+      HUMIDITY_ALERT_LOW: "20.0"
+      HUMIDITY_ALERT_HIGH: "80.0"
+    restart: unless-stopped
+    networks: [iot]
+
+  # ---------------------------------------------------------------------------
+  # 7. IoT device simulator
+  # ---------------------------------------------------------------------------
+  iot-simulator:
+    build: ./iot-simulator
+    container_name: iot-simulator
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      MQTT_TOPIC_PREFIX: "iot"
+      NUM_DEVICES: "5"
+      PUBLISH_INTERVAL: "2.0"
+      ANOMALY_PROBABILITY: "0.05"
+    restart: unless-stopped
+    networks: [iot]
+
+  # ---------------------------------------------------------------------------
+  # 8. Grafana - visualization
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      cassandra-init:
+        condition: service_completed_successfully
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_INSTALL_PLUGINS: "hadesarchitect-cassandra-datasource"
+      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: "hadesarchitect-cassandra-datasource"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    networks: [iot]
+
+networks:
+  iot:
+    driver: bridge
+
+volumes:
+  mosquitto_data:
+  mosquitto_log:
+  cassandra_data:
+  grafana_data:

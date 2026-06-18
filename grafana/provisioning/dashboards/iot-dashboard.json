@@ -1,0 +1,185 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": true,
+  "panels": [
+    {
+      "datasource": { "type": "hadesarchitect-cassandra-datasource", "uid": "cassandra-iot" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "°C",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "unit": "celsius"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "legend": { "calcs": ["lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "title": "Temperature per device (raw)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "datasource": { "type": "hadesarchitect-cassandra-datasource", "uid": "cassandra-iot" },
+          "queryType": "query",
+          "rawQuery": true,
+          "refId": "A",
+          "target": "SELECT device_id, reading_time, temperature FROM iot.sensor_readings WHERE reading_time > $__timeFrom AND reading_time < $__timeTo ALLOW FILTERING"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "hadesarchitect-cassandra-datasource", "uid": "cassandra-iot" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisLabel": "%",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "max": 100,
+          "min": 0,
+          "unit": "humidity"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 0 },
+      "id": 2,
+      "options": {
+        "legend": { "calcs": ["lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "title": "Humidity per device (raw)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "datasource": { "type": "hadesarchitect-cassandra-datasource", "uid": "cassandra-iot" },
+          "queryType": "query",
+          "rawQuery": true,
+          "refId": "A",
+          "target": "SELECT device_id, reading_time, humidity FROM iot.sensor_readings WHERE reading_time > $__timeFrom AND reading_time < $__timeTo ALLOW FILTERING"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "hadesarchitect-cassandra-datasource", "uid": "cassandra-iot" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisLabel": "°C",
+            "drawStyle": "line",
+            "fillOpacity": 5,
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "unit": "celsius"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 9 },
+      "id": 3,
+      "options": {
+        "legend": { "calcs": ["lastNotNull", "max", "min"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "title": "Avg temperature per device (1-min windows)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "datasource": { "type": "hadesarchitect-cassandra-datasource", "uid": "cassandra-iot" },
+          "queryType": "query",
+          "rawQuery": true,
+          "refId": "A",
+          "target": "SELECT device_id, window_start, avg_temperature FROM iot.sensor_aggregates WHERE window_start > $__timeFrom AND window_start < $__timeTo ALLOW FILTERING"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "hadesarchitect-cassandra-datasource", "uid": "cassandra-iot" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "inspect": false },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 9 },
+      "id": 4,
+      "options": {
+        "cellHeight": "sm",
+        "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false },
+        "showHeader": true,
+        "sortBy": [{ "desc": true, "displayName": "alert_time" }]
+      },
+      "title": "Recent alerts",
+      "type": "table",
+      "targets": [
+        {
+          "datasource": { "type": "hadesarchitect-cassandra-datasource", "uid": "cassandra-iot" },
+          "queryType": "query",
+          "rawQuery": true,
+          "refId": "A",
+          "target": "SELECT device_id, alert_time, metric, value, threshold, severity, message FROM iot.alerts WHERE alert_time > $__timeFrom AND alert_time < $__timeTo ALLOW FILTERING"
+        }
+      ]
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "tags": ["iot", "spark", "cassandra"],
+  "templating": { "list": [] },
+  "time": { "from": "now-15m", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "IoT Realtime Pipeline",
+  "uid": "iot-realtime",
+  "version": 1,
+  "weekStart": ""
+}

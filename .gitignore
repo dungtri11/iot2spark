@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Spark
+spark-warehouse/
+metastore_db/
+derby.log
+*.crc
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local data / checkpoints (mounted volumes hold runtime state)
+checkpoints/
+*.log

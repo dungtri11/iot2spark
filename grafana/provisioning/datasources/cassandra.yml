@@ -1,0 +1,15 @@
+apiVersion: 1
+
+datasources:
+  - name: Cassandra
+    uid: cassandra-iot
+    type: hadesarchitect-cassandra-datasource
+    access: proxy
+    # v3.x of the plugin reads the contact point from the top-level `url`
+    # field as "host:port" (NOT jsonData.host/port).
+    url: cassandra:9042
+    isDefault: true
+    jsonData:
+      keyspace: iot
+      consistency: ONE
+    editable: true
